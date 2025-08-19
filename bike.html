@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+<title>Bike Race (Pure HTML5/JS)</title>
+<style>
+  :root {
+    --ui-bg: rgba(0,0,0,0.55);
+    --ui-fg: #fff;
+    --accent: #10d07a;
+    --danger: #ff4d4f;
+    --gold: #ffd54a;
+  }
+  html, body {
+    margin: 0; height: 100%; background: #0b0f14; color: var(--ui-fg);
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  }
+  #wrap {
+    position: fixed; inset: 0; display: grid; place-items: center;
+  }
+  canvas {
+    width: min(100vw, 700px);
+    height: calc(min(100vw, 700px) * 1.6);
+    max-height: 96vh;
+    background: #1b1f26;
+    border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.45), inset 0 0 0 2px rgba(255,255,255,0.06);
+  }
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    display: grid; place-items: start center;
+  }
+  .pill {
+    pointer-events: auto;
+    background: var(--ui-bg);
+    border: 1px solid rgba(255,255,255,0.2);
+    color: var(--ui-fg);
+    border-radius: 999px;
+    padding: 10px 14px;
+    margin: 8px;
+    font-weight: 600;
+    backdrop-filter: blur(6px);
+  }
+  #topbar {
+    display: flex; gap: 8px; align-items: center;
+  }
+  #topbar .pill { font-size: 14px }
+  #centerOverlay {
+    position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none;
+  }
+  #card {
+    pointer-events: auto;
+    max-width: 92vw;
+    width: 520px;
+    background: rgba(12,14,18,0.9);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 18px;
+    padding: 22px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: 0.4px; }
+  p { margin: 8px 0; opacity: 0.9 }
+  kbd {
+    background: #12151a; border: 1px solid rgba(255,255,255,0.15);
+    padding: 2px 8px; border-radius: 6px; font-weight: 700;
+  }
+  .btn {
+    cursor: pointer; user-select: none;
+    display: inline-block;
+    margin-top: 10px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02));
+    color: var(--ui-fg); font-weight: 800; letter-spacing: 0.3px;
+  }
+  .btn.accent { border-color: rgba(16,208,122,0.6); box-shadow: 0 0 0 2px rgba(16,208,122,0.25) inset; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  /* Touch controls */
+  #touch {
+    position: fixed; inset: 0; display: none; place-items: end center; pointer-events: none;
+  }
+  #touch .row { width: min(100vw, 700px); display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; padding: 12px; }
+  .tbtn {
+    pointer-events: auto;
+    background: var(--ui-bg);
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 16px;
+    padding: 12px 10px;
+    text-align: center; font-weight: 800;
+    user-select: none;
+  }
+  .tbtn:active { transform: scale(0.98) }
+  @media (hover: none) and (pointer: coarse) {
+    #touch { display: grid; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="420" height="672" aria-label="Bike Race game canvas"></canvas>
+</div>
+
+<div id="hud" aria-live="polite">
+  <div id="topbar">
+    <div class="pill">🏁 Score: <span id="score">0</span></div>
+    <div class="pill">🚀 Speed: <span id="speed">0</span> km/h</div>
+    <div class="pill">🔥 Boost: <span id="boost">100</span>%</div>
+    <button id="pauseBtn" class="pill" title="Pause/Resume (P)">⏸ Pause</button>
+    <button id="restartBtn" class="pill" title="Restart (R)">🔄 Restart</button>
+  </div>
+</div>
+
+<div id="centerOverlay">
+  <div id="card">
+    <h1>Bike Race</h1>
+    <p>Arrow keys or <kbd>W A S D</kbd> to steer, <kbd>Shift</kbd> to boost, <kbd>P</kbd> to pause.</p>
+    <div class="grid">
+      <div>• Avoid traffic & cones</div>
+      <div>• Collect ⭐ coins</div>
+      <div>• Don’t crash!</div>
+      <div>• Go for high score</div>
+    </div>
+    <button id="startBtn" class="btn accent">Start Race</button>
+    <button id="howBtn" class="btn">How to Play</button>
+    <div id="how" style="display:none; text-align:left; margin-top:10px; line-height:1.5;">
+      <strong>Controls</strong><br/>
+      • <kbd>← →</kbd> or <kbd>A D</kbd> to steer lanes<br/>
+      • <kbd>↑ ↓</kbd> or <kbd>W S</kbd> to nudge forward/back<br/>
+      • Hold <kbd>Shift</kbd> for a limited boost (regenerates slowly)<br/>
+      • <kbd>P</kbd> to pause / resume, <kbd>R</kbd> to restart
+    </div>
+  </div>
+</div>
+
+<!-- Touch controls -->
+<div id="touch" aria-hidden="false">
+  <div class="row">
+    <div class="tbtn" data-act="left">⬅️ Left</div>
+    <div class="tbtn" data-act="boost">⚡ Boost</div>
+    <div class="tbtn" data-act="right">➡️ Right</div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+
+  // HUD
+  const elScore = document.getElementById('score');
+  const elSpeed = document.getElementById('speed');
+  const elBoost = document.getElementById('boost');
+  const startBtn = document.getElementById('startBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const howBtn = document.getElementById('howBtn');
+  const howEl = document.getElementById('how');
+  const overlay = document.getElementById('centerOverlay');
+
+  // Game constants
+  const ROAD_W = canvas.width * 0.74;
+  const LANE_COUNT = 3;
+  const LANE_W = ROAD_W / LANE_COUNT;
+  const ROAD_X = (canvas.width - ROAD_W) / 2;
+  const MAX_SPEED = 8;          // world units per frame
+  const BASE_SPEED = 3.0;
+  const BOOST_MULT = 1.6;
+  const BOOST_DRAIN = 0.18;
+  const BOOST_REGEN = 0.08;
+  const BIKE_W = 26, BIKE_H = 44;
+
+  // State
+  let running = false;
+  let paused = false;
+  let now = performance.now();
+  let last = now;
+  let t = 0;
+  let scrollY = 0;
+  let score = 0;
+  let difficulty = 1; // scales over time
+  let rngSeed = Math.random() * 1e9;
+
+  function rnd() {
+    // Simple LCG for consistent randomness across frames if needed
+    rngSeed = (rngSeed * 1664525 + 1013904223) % 4294967296;
+    return rngSeed / 4294967296;
+  }
+
+  const bike = {
+    x: ROAD_X + LANE_W * 1 + LANE_W/2 - BIKE_W/2, // start middle lane
+    y: canvas.height - 110,
+    lane: 1,
+    vx: 0, vy: 0,
+    speed: BASE_SPEED,
+    boost: 100,
+    alive: true,
+    nudge: 0, // small vertical adjust with W/S
+  };
+
+  const obstacles = []; // {x,y,w,h,type} types: 'car','cone'
+  const coins = [];     // {x,y,r}
+
+  // Input
+  const keys = new Set();
+  window.addEventListener('keydown', e => {
+    if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Shift','KeyA','KeyD','KeyW','KeyS','KeyP','KeyR','Space'].includes(e.code)) {
+      e.preventDefault();
+    }
+    if (e.code === 'KeyP') togglePause();
+    else if (e.code === 'KeyR') restart();
+    else keys.add(e.code);
+  }, {passive:false});
+  window.addEventListener('keyup', e => keys.delete(e.code));
+
+  // Touch controls
+  document.querySelectorAll('.tbtn').forEach(btn => {
+    let hold = false, act = btn.dataset.act;
+    const press = (e) => { e.preventDefault(); hold = true; if (act==='left') keys.add('ArrowLeft'); if (act==='right') keys.add('ArrowRight'); if (act==='boost') keys.add('ShiftLeft'); };
+    const release = (e) => { e.preventDefault(); hold = false; if (act==='left') keys.delete('ArrowLeft'); if (act==='right') keys.delete('ArrowRight'); if (act==='boost') keys.delete('ShiftLeft'); };
+    btn.addEventListener('pointerdown', press);
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointerleave', release);
+    btn.addEventListener('pointercancel', release);
+  });
+
+  function laneX(l) {
+    return ROAD_X + l * LANE_W + LANE_W/2 - BIKE_W/2;
+  }
+
+  function reset() {
+    obstacles.length = 0;
+    coins.length = 0;
+    bike.x = laneX(1);
+    bike.lane = 1;
+    bike.y = canvas.height - 110;
+    bike.speed = BASE_SPEED;
+    bike.boost = 100;
+    bike.alive = true;
+    bike.nudge = 0;
+    score = 0;
+    difficulty = 1;
+    scrollY = 0;
+    rngSeed = Math.random() * 1e9;
+    last = performance.now();
+  }
+
+  function start() {
+    reset();
+    running = true;
+    paused = false;
+    overlay.style.display = 'none';
+    requestAnimationFrame(loop);
+  }
+
+  function restart() {
+    reset();
+    overlay.style.display = 'none';
+    if (!running) {
+      running = true; paused = false;
+      requestAnimationFrame(loop);
+    }
+  }
+
+  function togglePause() {
+    if (!running) return;
+    paused = !paused;
+    pauseBtn.textContent = paused ? '▶️ Resume' : '⏸ Pause';
+    overlay.style.display = paused ? 'grid' : 'none';
+    if (!paused) { last = performance.now(); requestAnimationFrame(loop); }
+  }
+
+  // Spawners
+  let spawnTimer = 0;
+  function spawnStuff(dt) {
+    spawnTimer -= dt;
+    const baseInterval = Math.max(400 - difficulty * 25, 120); // ms
+    if (spawnTimer <= 0) {
+      spawnTimer = baseInterval * (0.7 + rnd()*0.6);
+      // choose lane(s)
+      const lane = Math.floor(rnd() * LANE_COUNT);
+      const typeRoll = rnd();
+      if (typeRoll < 0.72) {
+        // car
+        const w = 30 + rnd()*24, h = 52 + rnd()*18;
+        obstacles.push({ x: ROAD_X + lane*LANE_W + (LANE_W - w)/2, y: -h - 10, w, h, type:'car', vy: bike.speed*(1.0 + rnd()*0.4) });
+      } else {
+        // cone or coin
+        if (rnd() < 0.55) {
+          const size = 26;
+          obstacles.push({ x: ROAD_X + lane*LANE_W + (LANE_W - size)/2, y: -size - 10, w:size, h:size, type:'cone', vy: bike.speed*1.1 });
+        } else {
+          const r = 9;
+          coins.push({ x: ROAD_X + lane*LANE_W + LANE_W/2, y: -20, r, vy: bike.speed*1.15 });
+        }
+      }
+      // occasional double spawn in different lane at higher difficulty
+      if (difficulty > 6 && rnd() < 0.3) {
+        let l2 = (lane + 1 + Math.floor(rnd()* (LANE_COUNT-1))) % LANE_COUNT;
+        const w = 28, h = 46;
+        obstacles.push({ x: ROAD_X + l2*LANE_W + (LANE_W - w)/2, y: -h - 80, w, h, type:'car', vy: bike.speed*(1.0 + rnd()*0.4) });
+      }
+    }
+  }
+
+  function rectsOverlap(a,b) {
+    return !(a.x + a.w < b.x || a.x > b.x + b.w || a.y + a.h < b.y || a.y > b.y + b.h);
+  }
+
+  function update(dtMs) {
+    const dt = dtMs / 16.6667; // normalize to ~60 fps units
+
+    // Difficulty & score scale over time with speed
+    difficulty += 0.0025 * dt;
+    const worldScroll = bike.speed * dt * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? BOOST_MULT : 1);
+    scrollY += worldScroll * 2.2;
+    score += worldScroll * 1.6;
+    elScore.textContent = Math.floor(score).toLocaleString();
+
+    // Boost handling
+    const boosting = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && bike.boost > 0;
+    if (boosting) {
+      bike.boost = Math.max(0, bike.boost - BOOST_DRAIN * dt);
+    } else {
+      bike.boost = Math.min(100, bike.boost + BOOST_REGEN * dt);
+    }
+    elBoost.textContent = Math.round(bike.boost);
+
+    // Steering: lanes + slight nudge
+    if (keys.has('ArrowLeft') || keys.has('KeyA')) bike.lane = Math.max(0, bike.lane - 1);
+    if (keys.has('ArrowRight') || keys.has('KeyD')) bike.lane = Math.min(LANE_COUNT-1, bike.lane + 1);
+
+    const targetX = laneX(bike.lane);
+    bike.x += (targetX - bike.x) * Math.min(0.38 * dt, 1);
+
+    // Up/Down small nudge
+    if (keys.has('ArrowUp') || keys.has('KeyW')) bike.nudge = Math.max(-10, bike.nudge - 0.8 * dt);
+    else if (keys.has('ArrowDown') || keys.has('KeyS')) bike.nudge = Math.min(10, bike.nudge + 0.8 * dt);
+    else bike.nudge *= Math.pow(0.95, dt);
+
+    // Speed increases slowly with difficulty
+    const targetSpeed = Math.min(MAX_SPEED, BASE_SPEED + difficulty * 0.25);
+    bike.speed += (targetSpeed - bike.speed) * Math.min(0.02 * dt, 1);
+    elSpeed.textContent = Math.round((bike.speed * (boosting ? BOOST_MULT : 1)) * 18); // rough km/h feel
+
+    // Spawn & move world
+    spawnStuff(dtMs);
+
+    // Move obstacles
+    const boostFactor = boosting ? BOOST_MULT : 1;
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      const o = obstacles[i];
+      o.y += (o.vy ?? bike.speed) * boostFactor * dt * 2.2;
+      if (o.y > canvas.height + 80) obstacles.splice(i,1);
+    }
+    for (let i = coins.length - 1; i >= 0; i--) {
+      const c = coins[i];
+      c.y += (c.vy ?? bike.speed) * boostFactor * dt * 2.2;
+      if (c.y > canvas.height + 40) coins.splice(i,1);
+    }
+
+    // Collisions
+    const bb = { x: bike.x+3, y: bike.y + bike.nudge, w: BIKE_W-6, h: BIKE_H-4 };
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      const o = obstacles[i];
+      if (rectsOverlap(bb, o)) {
+        bike.alive = false;
+        running = false;
+        paused = true;
+        showGameOver();
+        break;
+      }
+    }
+    for (let i = coins.length - 1; i >= 0; i--) {
+      const c = coins[i];
+      const cb = {x: c.x - c.r, y: c.y - c.r, w: c.r*2, h: c.r*2};
+      if (rectsOverlap(bb, cb)) {
+        score += 50;
+        bike.boost = Math.min(100, bike.boost + 8);
+        coins.splice(i,1);
+      }
+    }
+  }
+
+  function drawRoad() {
+    // Road background
+    ctx.fillStyle = '#0e1217';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // Side grass
+    ctx.fillStyle = '#0a3015';
+    ctx.fillRect(0,0,ROAD_X,canvas.height);
+    ctx.fillRect(ROAD_X+ROAD_W,0,canvas.width-(ROAD_X+ROAD_W),canvas.height);
+
+    // Road
+    ctx.fillStyle = '#202833';
+    ctx.fillRect(ROAD_X,0,ROAD_W,canvas.height);
+
+    // Lane lines (dashed)
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([18, 14]);
+    for (let i=1;i<LANE_COUNT;i++) {
+      const x = ROAD_X + i*LANE_W;
+      ctx.beginPath();
+      ctx.moveTo(x, (scrollY % 32) - 32);
+      ctx.lineTo(x, canvas.height + 32);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // Side guard lines
+    ctx.fillStyle = '#d7dde8';
+    ctx.fillRect(ROAD_X-4,0,4,canvas.height);
+    ctx.fillRect(ROAD_X+ROAD_W,0,4,canvas.height);
+  }
+
+  function drawBike() {
+    const x = Math.round(bike.x), y = Math.round(bike.y + bike.nudge);
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(x + BIKE_W/2, y + BIKE_H, BIKE_W*0.55, 8, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    // Body
+    const tilt = (bike.x + BIKE_W/2) - (ROAD_X + LANE_W* (bike.lane+0.5));
+    ctx.save();
+    ctx.translate(x + BIKE_W/2, y + BIKE_H/2);
+    ctx.rotate(tilt * 0.015);
+    ctx.translate(-BIKE_W/2, -BIKE_H/2);
+
+    // Frame
+    ctx.fillStyle = '#2fe0a0';
+    ctx.fillRect(6, 4, BIKE_W-12, BIKE_H-8);
+
+    // Seat / front
+    ctx.fillStyle = '#11161d';
+    ctx.fillRect(8, 6, BIKE_W-16, 10);
+    ctx.fillRect(8, BIKE_H-16, BIKE_W-16, 10);
+
+    // Accent stripe
+    ctx.fillStyle = '#19b67f';
+    ctx.fillRect(10, BIKE_H/2 - 3, BIKE_W-20, 6);
+
+    // Wheels
+    ctx.fillStyle = '#0c0f14';
+    ctx.fillRect(2, 2, BIKE_W-4, 4);
+    ctx.fillRect(2, BIKE_H-6, BIKE_W-4, 4);
+
+    ctx.restore();
+  }
+
+  function drawObstacles() {
+    for (const o of obstacles) {
+      if (o.type === 'car') {
+        // Simple sedan
+        ctx.fillStyle = '#3a6bd9';
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+        ctx.fillStyle = '#0b0f14';
+        ctx.fillRect(o.x+4, o.y+4, o.w-8, 6);
+        ctx.fillRect(o.x+4, o.y+o.h-10, o.w-8, 6);
+        ctx.fillStyle = '#9fb6ff';
+        ctx.fillRect(o.x+6, o.y+12, o.w-12, 10);
+        ctx.fillStyle = '#2a4da6';
+        ctx.fillRect(o.x+6, o.y+26, o.w-12, o.h-38);
+      } else if (o.type === 'cone') {
+        ctx.fillStyle = '#ff7a2f';
+        ctx.beginPath();
+        ctx.moveTo(o.x, o.y+o.h);
+        ctx.lineTo(o.x+o.w/2, o.y);
+        ctx.lineTo(o.x+o.w, o.y+o.h);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffd8bf';
+        ctx.fillRect(o.x+4, o.y+o.h-10, o.w-8, 6);
+      }
+    }
+    // Coins
+    for (const c of coins) {
+      ctx.fillStyle = '#ffd54a';
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r, 0, Math.PI*2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r-3, 0, Math.PI*2);
+      ctx.stroke();
+    }
+  }
+
+  function drawUIWatermark() {
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    ctx.font = '600 12px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('Bike Race • Arrow keys/WASD • Shift to Boost', canvas.width - 10, canvas.height - 10);
+  }
+
+  function showGameOver() {
+    overlay.style.display = 'grid';
+    const card = document.getElementById('card');
+    const best = Number(localStorage.getItem('bike.best') || 0);
+    if (score > best) localStorage.setItem('bike.best', Math.floor(score));
+    card.innerHTML = `
+      <h1>💥 Crash!</h1>
+      <p>Your Score: <strong>${Math.floor(score).toLocaleString()}</strong></p>
+      <p>Best: <strong>${Math.max(best, Math.floor(score)).toLocaleString()}</strong></p>
+      <button class="btn accent" id="again">Race Again</button>
+      <button class="btn" id="close">Close</button>
+      <div style="margin-top:8px; font-size:12px; opacity:0.8;">Tip: use <kbd>Shift</kbd> boost to slip past tight traffic.</div>
+    `;
+    card.querySelector('#again').onclick = () => { overlay.style.display='none'; restart(); };
+    card.querySelector('#close').onclick = () => { /* keep overlay open */ };
+  }
+
+  function render() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    drawRoad();
+    drawObstacles();
+    drawBike();
+    drawUIWatermark();
+  }
+
+  function loop(ts) {
+    if (!running || paused) return;
+    now = ts; const dt = Math.min(48, now - last); last = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // Buttons
+  startBtn.onclick = start;
+  howBtn.onclick = () => { howEl.style.display = howEl.style.display==='none' ? 'block' : 'none'; };
+  pauseBtn.onclick = togglePause;
+  restartBtn.onclick = restart;
+
+  // Resize handling keeps aspect visually; canvas pixel size fixed for crispness
+  window.addEventListener('resize', () => { /* CSS scales canvas */ });
+
+  // Accessibility: Enter/Space on Start
+  startBtn.addEventListener('keydown', e => {
+    if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); start(); }
+  });
+
+  // Start paused with overlay visible
+})();
+</script>
+</body>
+</html>
